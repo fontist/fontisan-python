@@ -50,6 +50,14 @@ built binary to check its `fontisan_cdylib_engine_rev` export before copying
 it. The runtime loader also requires that export to match `ENGINE_REV` and
 requires ABI version 1. There is no revision stamp file.
 
+## Wheels
+
+Precompiled wheels bundle the pinned cdylib for every supported platform:
+manylinux2014 (x86_64, i686, aarch64, armv7l, ppc64le, s390x), musllinux_1_2
+(x86_64, i686, aarch64, armv7l), macOS universal2 (x86_64 + arm64), and
+win32/win_amd64/win_arm64. `.github/workflows/wheels.yml` builds and smokes
+them; `publish.yml` is the owner-gated PyPI trusted-publishing workflow.
+
 ## Develop
 
 Building requires Rust and Cargo. The binding tests also require `rustc` on
