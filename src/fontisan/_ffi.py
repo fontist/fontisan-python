@@ -1,4 +1,4 @@
-"""ctypes binding for the fontisan C ABI (fontisan.h, ABI version 1).
+"""ctypes binding for the fontisan C ABI (fontisan.h, ABI version 3).
 
 Same surface the Ruby ffi tier drives: `fontisan_abi_version`,
 `fontisan_call`, `fontisan_result_free`. Nothing here interprets payloads;
@@ -16,7 +16,7 @@ from typing import Optional
 from ._engine import ENGINE_REV
 
 MAGIC = 0x4E415346  # "FSAN" little-endian
-ABI_VERSION = 1
+ABI_VERSION = 3
 
 # fontisan_call statuses
 OK = 0

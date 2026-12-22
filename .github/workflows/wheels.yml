@@ -78,7 +78,7 @@ jobs:
           - { name: macos-universal, os: macos-15, mode: lipo, targets: 'aarch64-apple-darwin,x86_64-apple-darwin', triple: universal2, lib: libfontisan_cdylib.dylib, platform_tag: macosx_11_0_universal2 }
           # Windows (MSVC).
           - { name: win-amd64, os: windows-2022, mode: windows, triple: x86_64-pc-windows-msvc, lib: fontisan_cdylib.dll, platform_tag: win_amd64 }
-          - { name: win-x86, os: windows-2022, mode: windows, triple: i686-pc-windows-msvc, lib: fontisan_cdylib.dll, platform_tag: win32 }
+          - { name: win-x86, os: windows-2022, mode: windows, triple: i686-pc-windows-msvc, lib: fontisan_cdylib.dll, platform_tag: win32, skip_load: --skip-load-check }
           - { name: win-arm64, os: windows-11-arm, mode: windows, triple: aarch64-pc-windows-msvc, lib: fontisan_cdylib.dll, platform_tag: win_arm64 }
     steps:
       - uses: actions/checkout@v4

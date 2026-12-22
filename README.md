@@ -22,7 +22,7 @@ reports = fontisan.audit(data, "a.ttf", validate=True)                         #
 rows = fontisan.scan("/fonts")          # file or directory, recursive, sorted
 rows = fontisan.audit_dir("/fonts")     # {path, status ok|unsupported|error, reports|error}
 fontisan.engine_rev()                   # fontisan-rs rev the cdylib was built from
-fontisan.abi_version()                  # 1
+fontisan.abi_version()                  # 3
 ```
 
 Payloads cross the boundary as packed JSON rows, decoded once per call.
