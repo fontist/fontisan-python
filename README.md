@@ -48,7 +48,7 @@ Staging requires a checkout at `FONTISAN_REV` with its committed Cargo.toml,
 checks that both generated engine pins match the dependency, and loads the
 built binary to check its `fontisan_cdylib_engine_rev` export before copying
 it. The runtime loader also requires that export to match `ENGINE_REV` and
-requires ABI version 1. There is no revision stamp file.
+requires ABI version 3. There is no revision stamp file.
 
 ## Wheels
 
@@ -99,10 +99,10 @@ not vendored; only the ci tier is used.
 
 ## Wheels and CI
 
-`.github/workflows/wheels.yml` builds one wheel per platform (linux glibc and
-musl x86_64, macOS arm64 and x64, windows x64), retags each with its real
-platform tag, and smokes the installed wheel with the parity suite.
-`ci.yml` runs the suite against a freshly built cdylib. Both workflows check
-out `fontist/fontisan` at `FONTISAN_REV`, build `ext/fontisan_cdylib`, and
-verify the binary and Cargo dependency pin during staging. The wheels
+`.github/workflows/wheels.yml` builds one wheel per supported platform (see
+above), retags each with its real platform tag, and smokes the installed wheel
+with the parity suite on the runner-native platforms (musllinux legs in
+Alpine). `ci.yml` runs the suite against a freshly built cdylib. Both workflows
+check out `fontist/fontisan` at `FONTISAN_REV`, build `ext/fontisan_cdylib`,
+and verify the binary and Cargo dependency pin during staging. The wheels
 workflow also runs when `FONTISAN_REV` changes.
