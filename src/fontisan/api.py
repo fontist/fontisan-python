@@ -66,7 +66,7 @@ def _rows(op: int, data: bytes, flags: int) -> list[dict[str, Any]]:
 
 def read(data: bytes, *, metadata: bool = False, lazy: bool = False) -> list[dict[str, Any]]:
     """Read every face of a font file: one canonical document per face
-    (Reference.read). Raises UnsupportedError for dfont / Type 1."""
+    (Reference.read)."""
     flags = (_ffi.READ_METADATA if metadata else 0) | (_ffi.READ_LAZY if lazy else 0)
     return _rows(_ffi.OP_READ, data, flags)
 

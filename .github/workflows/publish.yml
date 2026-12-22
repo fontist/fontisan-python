@@ -89,5 +89,7 @@ jobs:
       - name: Fetch the shared corpus
         run: python3 scripts/corpus_fetch.py
       - name: Replay the suite through the published wheel
-        run: cd tests && FONTISAN_REQUIRE_CORPUS=1 FONTISAN_CORPUS_DIR="$GITHUB_WORKSPACE/.corpus/fontisan" \
-          python -m pytest . -q -p no:cacheprovider
+        run: |
+          cd tests
+          FONTISAN_REQUIRE_CORPUS=1 FONTISAN_CORPUS_DIR="$GITHUB_WORKSPACE/.corpus/fontisan" \
+            python -m pytest . -q -p no:cacheprovider

@@ -86,7 +86,7 @@ def test_read_matches_goldens(corpus):
                 assert not diff and have == w, f"{what}[{i}]: differing keys {diff}"
                 ok += 1
     COUNTS.update(read_faces=ok, read_errors=errors, read_unsupported=unsupported)
-    assert ok >= 150 and unsupported >= 4, (ok, unsupported)
+    assert ok >= 150, (ok, unsupported)
 
 
 def test_audit_matches_goldens(corpus):
@@ -134,7 +134,7 @@ def test_scan_one_file_matches_scan_goldens(corpus):
             assert have == {k: v for k, v in w.items() if k != "path"}, f"{g['id']}[{n}]"
             matched += 1
     COUNTS.update(scan_rows=matched, scan_unsupported=unsupported)
-    assert matched >= 40 and unsupported >= 2, (matched, unsupported)
+    assert matched >= 40, (matched, unsupported)
 
 
 def test_malformed_goldens_match(corpus):
@@ -201,8 +201,8 @@ def test_scan_and_audit_dir_serve_a_mixed_directory(corpus, tmp_path):
     def status(rows, name):
         return [r["status"] for r in rows if r["path"].endswith(name)]
 
-    assert status(scan, "TestDFONT.dfont") == ["unsupported"]
-    assert status(scan, "TestT1-Regular.pfb") == ["unsupported"]
+    assert status(scan, "TestDFONT.dfont") == ["ok"]
+    assert status(scan, "TestT1-Regular.pfb") == ["ok"]
     assert status(scan, "TestTTF.ttf") == ["ok"]
     assert status(scan, "TestTTC.ttc") == ["ok", "ok"]
     broken = next(r for r in scan if r["path"].endswith("broken.ttf"))
@@ -212,7 +212,7 @@ def test_scan_and_audit_dir_serve_a_mixed_directory(corpus, tmp_path):
         audit = fontisan.audit_dir(tmp_path, validate=validate)
         by = {Path(r["path"]).name: r for r in audit}
         assert len(audit) == 6
-        assert by["TestDFONT.dfont"]["status"] == "unsupported"
+        assert by["TestDFONT.dfont"]["status"] == "ok"
         assert by["TestT1-Regular.pfb"]["status"] == "unsupported"
         assert len(by["TestTTC.ttc"]["reports"]) == 2
         ttf = by["TestTTF.ttf"]["reports"][0]

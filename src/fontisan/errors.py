@@ -43,8 +43,8 @@ class FontisanError(Exception):
 
 
 class UnsupportedError(FontisanError):
-    """Explicit `unsupported` result: the engine does not serve this natively
-    (dfont, Type 1) or this binding does not expose the operation."""
+    """Explicit `unsupported` result: the engine reports unsupported (e.g. a
+    Type 1 `audit_dir` row) or this binding does not expose the operation."""
 
     def __init__(self, message: str, **kw: Any):
         kw.setdefault("kind", ErrorKind.UNSUPPORTED)

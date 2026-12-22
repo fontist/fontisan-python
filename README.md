@@ -30,9 +30,8 @@ Payloads cross the boundary as packed JSON rows, decoded once per call.
 The C ABI also exposes `convert`, `extract`, `woff2_encode`, `subset` and
 `instance`; this release does not bind them. They (and anything the ABI never
 had) answer with an explicit `UnsupportedError` (`ErrorKind.UNSUPPORTED`).
-dfont and Type 1 are not read natively by the engine and also raise
-`UnsupportedError` from `read`/`audit`; `scan`/`audit_dir` report them as rows
-with `status: "unsupported"`. Errors carry `kind` (`ErrorKind`, from
+Rows follow the engine's statuses (`ok`, `unsupported`, `error`); a Type 1
+`audit_dir` row is `unsupported`. Errors carry `kind` (`ErrorKind`, from
 `error_kind`), and for read/audit failures the Ruby error surface
 (`error_class`, `message`, `causes`).
 

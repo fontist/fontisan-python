@@ -209,8 +209,10 @@ jobs:
           python -c "import fontisan; print(fontisan.abi_version(), fontisan.engine_rev(), fontisan.cdylib_path())"
       - name: Run the suite against the installed wheel
         shell: bash
-        run: cd tests && FONTISAN_REQUIRE_CORPUS=1 FONTISAN_CORPUS_DIR="$GITHUB_WORKSPACE/.corpus/fontisan" \
-          python -m pytest . -q -p no:cacheprovider
+        run: |
+          cd tests
+          FONTISAN_REQUIRE_CORPUS=1 FONTISAN_CORPUS_DIR="$GITHUB_WORKSPACE/.corpus/fontisan" \
+            python -m pytest . -q -p no:cacheprovider
 
   # -- smoke tests: musllinux wheels install on musl distros only -----------
   smoke-musl:
