@@ -239,7 +239,7 @@ jobs:
       - name: Install and test inside Alpine
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE":/io -w /io alpine:3.20 sh -c '
-            apk add -q python3 py3-pip &&
+            apk add -q python3 py3-pip git rust &&
             python3 -m pip install -q --break-system-packages dist/*.whl pytest &&
             cd tests &&
             FONTISAN_REQUIRE_CORPUS=1 FONTISAN_CORPUS_DIR=/io/.corpus/fontisan python3 -m pytest . -q -p no:cacheprovider
