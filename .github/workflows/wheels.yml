@@ -1,20 +1,42 @@
 name: Wheels
 
-# Builds one wheel per platform, vendoring that platform's cdylib, and smokes
-# each wheel by installing it into a clean environment and running the parity
-# suite against it. PUBLISHING is a separate, owner-gated step: the PyPI name
-# and the Python floor are owner decisions (fontist/fontisan#166). There is no
-# publish job in this repository yet.
+# Builds one wheel per supported platform, vendoring that platform's cdylib,
+# and smokes each wheel by installing it into a clean environment and running
+# the parity suite against it. PUBLISHING is a separate, owner-gated step: the
+# PyPI name and the Python floor are owner decisions (fontist/fontisan#166).
+# There is no publish job in this repository yet.
+#
+# The platform list mirrors semalume-py:
+#
+#   macOS:      universal2 (x86_64 + arm64 in one wheel)
+#   manylinux:  x86_64, i686, aarch64, armv7l, ppc64le, s390x  (manylinux2014)
+#   musllinux:  x86_64, i686, aarch64, armv7l                  (musllinux_1_2)
+#   Windows:    win32, win_amd64, win_arm64
 #
 # The package is pure Python with a vendored cdylib, so setuptools tags the
 # wheel `py3-none-any`; that is wrong (each wheel carries one OS/arch binary),
 # so every wheel is retagged with its real platform before smoke and upload.
-#
-# Written, not yet run.
+# The cdylib is cross-built in the same manylinux/musllinux cross containers
+# maturin-action uses for semalume-py; those builders run on the x86_64 host,
+# so the cross-built libraries are checked by their embedded engine-rev bytes
+# (a foreign-arch .so cannot be ctypes-loaded on the build host) and the
+# runner-native platforms are smoke-verified by importing the installed wheel.
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp into the wheels (empty = repository version)"
+        required: false
+        type: string
+        default: ""
   workflow_call:
+    inputs:
+      version:
+        description: "Version to stamp into the wheels (empty = repository version)"
+        required: false
+        type: string
+        default: ""
   pull_request:
     paths:
       - 'pyproject.toml'
@@ -28,32 +50,37 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: wheels-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
+    name: Build ${{ matrix.name }} wheel
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-glibc-x86_64, os: ubuntu-22.04, lib: libfontisan_cdylib.so, platform_tag: manylinux_2_35_x86_64 }
-          - { name: linux-musl-x86_64, os: ubuntu-22.04, lib: libfontisan_cdylib.so, platform_tag: musllinux_1_2_x86_64, container: 'alpine:3.20' }
-          - { name: macos-arm64, os: macos-15, lib: libfontisan_cdylib.dylib, platform_tag: macosx_11_0_arm64 }
-          - { name: macos-x64, os: macos-15-intel, lib: libfontisan_cdylib.dylib, platform_tag: macosx_11_0_x86_64 }
-          - { name: windows-x64, os: windows-2022, lib: fontisan_cdylib.dll, platform_tag: win_amd64 }
-    container: ${{ matrix.container }}
-    env:
-      # Rust's musl target defaults to static CRT linkage, incompatible with cdylib.
-      RUSTFLAGS: ${{ matrix.container && '-C target-feature=-crt-static' || '' }}
+          # Linux GNU (manylinux2014) — pypa / rust-cross containers.
+          - { name: manylinux-x86_64, os: ubuntu-22.04, mode: container, install_rust: '1', image: 'quay.io/pypa/manylinux2014_x86_64:latest', triple: x86_64-unknown-linux-gnu, lib: libfontisan_cdylib.so, platform_tag: manylinux2014_x86_64, skip_load: --skip-load-check }
+          - { name: manylinux-i686, os: ubuntu-22.04, mode: container, install_rust: '1', image: 'quay.io/pypa/manylinux2014_i686:latest', triple: i686-unknown-linux-gnu, lib: libfontisan_cdylib.so, platform_tag: manylinux2014_i686, skip_load: --skip-load-check }
+          - { name: manylinux-aarch64, os: ubuntu-22.04, mode: container, image: 'ghcr.io/rust-cross/manylinux2014-cross:aarch64', triple: aarch64-unknown-linux-gnu, lib: libfontisan_cdylib.so, platform_tag: manylinux2014_aarch64, skip_load: --skip-load-check }
+          - { name: manylinux-armv7l, os: ubuntu-22.04, mode: container, image: 'ghcr.io/rust-cross/manylinux2014-cross:armv7', triple: armv7-unknown-linux-gnueabihf, lib: libfontisan_cdylib.so, platform_tag: manylinux2014_armv7l, skip_load: --skip-load-check }
+          - { name: manylinux-ppc64le, os: ubuntu-22.04, mode: container, image: 'ghcr.io/rust-cross/manylinux2014-cross:ppc64le', triple: powerpc64le-unknown-linux-gnu, lib: libfontisan_cdylib.so, platform_tag: manylinux2014_ppc64le, skip_load: --skip-load-check }
+          - { name: manylinux-s390x, os: ubuntu-22.04, mode: container, image: 'ghcr.io/rust-cross/manylinux2014-cross:s390x', triple: s390x-unknown-linux-gnu, lib: libfontisan_cdylib.so, platform_tag: manylinux2014_s390x, skip_load: --skip-load-check }
+          # Linux musl (musllinux_1_2) — rust-musl-cross containers.
+          - { name: musllinux-x86_64, os: ubuntu-22.04, mode: container, image: 'ghcr.io/rust-cross/rust-musl-cross:x86_64-musl', triple: x86_64-unknown-linux-musl, lib: libfontisan_cdylib.so, platform_tag: musllinux_1_2_x86_64, rustflags: '-C target-feature=-crt-static', skip_load: --skip-load-check }
+          - { name: musllinux-i686, os: ubuntu-22.04, mode: container, image: 'ghcr.io/rust-cross/rust-musl-cross:i686-musl', triple: i686-unknown-linux-musl, lib: libfontisan_cdylib.so, platform_tag: musllinux_1_2_i686, rustflags: '-C target-feature=-crt-static', skip_load: --skip-load-check }
+          - { name: musllinux-aarch64, os: ubuntu-22.04, mode: container, image: 'ghcr.io/rust-cross/rust-musl-cross:aarch64-musl', triple: aarch64-unknown-linux-musl, lib: libfontisan_cdylib.so, platform_tag: musllinux_1_2_aarch64, rustflags: '-C target-feature=-crt-static', skip_load: --skip-load-check }
+          - { name: musllinux-armv7l, os: ubuntu-22.04, mode: container, image: 'ghcr.io/rust-cross/rust-musl-cross:armv7-musleabihf', triple: armv7-unknown-linux-musleabihf, lib: libfontisan_cdylib.so, platform_tag: musllinux_1_2_armv7l, rustflags: '-C target-feature=-crt-static', skip_load: --skip-load-check }
+          # macOS universal2 (arm64 + x86_64 in one wheel).
+          - { name: macos-universal, os: macos-15, mode: lipo, targets: 'aarch64-apple-darwin,x86_64-apple-darwin', triple: universal2, lib: libfontisan_cdylib.dylib, platform_tag: macosx_11_0_universal2 }
+          # Windows (MSVC).
+          - { name: win-amd64, os: windows-2022, mode: windows, triple: x86_64-pc-windows-msvc, lib: fontisan_cdylib.dll, platform_tag: win_amd64 }
+          - { name: win-x86, os: windows-2022, mode: windows, triple: i686-pc-windows-msvc, lib: fontisan_cdylib.dll, platform_tag: win32, skip_load: --skip-load-check }
+          - { name: win-arm64, os: windows-11-arm, mode: windows, triple: aarch64-pc-windows-msvc, lib: fontisan_cdylib.dll, platform_tag: win_arm64 }
     steps:
-      - name: Alpine prerequisites (musl)
-        if: matrix.container
-        run: apk add --no-cache bash git curl build-base python3 py3-pip py3-virtualenv nodejs
-      - name: Install stable Rust for musl
-        if: matrix.container
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
-          sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain stable
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: actions/checkout@v4
       - name: Read the Ruby source pin
         id: pin
@@ -64,18 +91,65 @@ jobs:
           repository: fontist/fontisan
           ref: ${{ steps.pin.outputs.rev }}
           path: fontisan-source
-      - uses: dtolnay/rust-toolchain@stable
-        if: ${{ !matrix.container }}
       - uses: actions/setup-python@v5
-        if: ${{ !matrix.container }}
         with:
-          python-version: '3.12'
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.mode != 'container'
+        with:
+          targets: ${{ matrix.mode == 'lipo' && matrix.targets || matrix.triple }}
+      - name: Stamp the release version
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -z "$VERSION" ]; then exit 0; fi
+          perl -pi -e 's/^version = "[^"]+"/version = "$ENV{VERSION}"/' pyproject.toml
+          grep -q "^version = \"${VERSION}\"" pyproject.toml
       - name: Build the cdylib
-        run: cargo build --release --manifest-path ext/fontisan_cdylib/Cargo.toml
-        working-directory: fontisan-source
+        if: matrix.mode != 'container'
+        shell: bash
+        run: |
+          if [ "${{ matrix.mode }}" = "lipo" ]; then
+            cargo build --release --manifest-path fontisan-source/ext/fontisan_cdylib/Cargo.toml --target aarch64-apple-darwin
+            cargo build --release --manifest-path fontisan-source/ext/fontisan_cdylib/Cargo.toml --target x86_64-apple-darwin
+            lipo -create -output fontisan-source/ext/fontisan_cdylib/target/libfontisan_cdylib.dylib \
+              fontisan-source/ext/fontisan_cdylib/target/aarch64-apple-darwin/release/libfontisan_cdylib.dylib \
+              fontisan-source/ext/fontisan_cdylib/target/x86_64-apple-darwin/release/libfontisan_cdylib.dylib
+          else
+            cargo build --release --manifest-path fontisan-source/ext/fontisan_cdylib/Cargo.toml --target ${{ matrix.triple }}
+          fi
+      - name: Build the cdylib (cross container)
+        if: matrix.mode == 'container'
+        shell: bash
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE":/io -w /io \
+            -e RUSTFLAGS="${RUSTFLAGS}" \
+            -e CARGO_NET_GIT_FETCH_WITH_CLI=true \
+            -e INSTALL_RUST="${{ matrix.install_rust || '0' }}" \
+            -e TRIPLE="${{ matrix.triple }}" \
+            ${{ matrix.image }} sh -ec '
+              if [ "$INSTALL_RUST" = "1" ] || ! command -v cargo >/dev/null 2>&1; then
+                curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
+                sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain stable
+              fi
+              if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
+              if command -v rustup >/dev/null 2>&1; then
+                rustup target add "$TRIPLE" >/dev/null 2>&1 || true
+              fi
+              cargo build --release --target "$TRIPLE" --manifest-path fontisan-source/ext/fontisan_cdylib/Cargo.toml
+            '
       - name: Stage and verify the vendored engine
         shell: bash
-        run: python3 scripts/stage_cdylib.py --fontisan-source fontisan-source "fontisan-source/ext/fontisan_cdylib/target/release/${{ matrix.lib }}"
+        run: |
+          if [ "${{ matrix.mode }}" = "lipo" ]; then
+            LIB=fontisan-source/ext/fontisan_cdylib/target/libfontisan_cdylib.dylib
+          else
+            LIB=fontisan-source/ext/fontisan_cdylib/target/${{ matrix.triple }}/release/${{ matrix.lib }}
+          fi
+          python3 scripts/stage_cdylib.py --fontisan-source fontisan-source ${{ matrix.skip_load }} "$LIB"
       - name: Build and retag the wheel
         shell: bash
         run: |
@@ -85,20 +159,88 @@ jobs:
           python -m pip wheel . --no-deps -w dist
           python -m wheel tags --remove --python-tag py3 --abi-tag none \
             --platform-tag "${{ matrix.platform_tag }}" dist/*.whl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.name }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  # -- smoke tests: install the built wheel and replay the suite ------------
+  smoke:
+    name: Smoke (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: manylinux-x86_64, runner: ubuntu-22.04, artifact: wheels-manylinux-x86_64, arch: host }
+          - { name: manylinux-aarch64, runner: ubuntu-22.04-arm, artifact: wheels-manylinux-aarch64, arch: host }
+          - { name: macos-arm64, runner: macos-15, artifact: wheels-macos-universal, arch: host }
+          - { name: macos-x86_64, runner: macos-15-intel, artifact: wheels-macos-universal, arch: host }
+          - { name: windows-x64, runner: windows-2022, artifact: wheels-win-amd64, arch: x64 }
+          - { name: windows-arm64, runner: windows-11-arm, artifact: wheels-win-arm64, arch: arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: matrix.arch == 'host'
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-python@v5
+        if: matrix.arch != 'host'
+        with:
+          python-version: "3.12"
+          architecture: ${{ matrix.arch }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist
       - name: Fetch the shared corpus
         shell: bash
         run: python3 scripts/corpus_fetch.py
-      - name: Smoke the wheel (clean venv, parity suite against the installed wheel)
+      - name: Install the wheel
         shell: bash
         run: |
-          python3 -m venv .venv-smoke
-          if [ -f .venv-smoke/Scripts/activate ]; then . .venv-smoke/Scripts/activate; else . .venv-smoke/bin/activate; fi
+          python -m pip install --upgrade pip
           python -m pip install dist/*.whl pytest
           python -c "import fontisan; print(fontisan.abi_version(), fontisan.engine_rev(), fontisan.cdylib_path())"
-          # run from outside src/ so the installed wheel, not the tree, is imported
-          cd tests && FONTISAN_REQUIRE_CORPUS=1 FONTISAN_CORPUS_DIR="$GITHUB_WORKSPACE/.corpus/fontisan" \
+      - name: Run the suite against the installed wheel
+        shell: bash
+        run: |
+          cd tests
+          FONTISAN_REQUIRE_CORPUS=1 FONTISAN_CORPUS_DIR="$GITHUB_WORKSPACE/.corpus/fontisan" \
             python -m pytest . -q -p no:cacheprovider
-      - uses: actions/upload-artifact@v4
+
+  # -- smoke tests: musllinux wheels install on musl distros only -----------
+  smoke-musl:
+    name: Smoke (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: musllinux-x86_64, runner: ubuntu-22.04, artifact: wheels-musllinux-x86_64 }
+          - { name: musllinux-aarch64, runner: ubuntu-22.04-arm, artifact: wheels-musllinux-aarch64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          name: wheel-${{ matrix.name }}
-          path: dist/*.whl
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist
+      - name: Fetch the shared corpus
+        run: python3 scripts/corpus_fetch.py
+      - name: Install and test inside Alpine
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE":/io -w /io alpine:3.20 sh -c '
+            apk add -q python3 py3-pip git rust build-base &&
+            python3 -m pip install -q --break-system-packages dist/*.whl pytest &&
+            cd tests &&
+            FONTISAN_REQUIRE_CORPUS=1 FONTISAN_CORPUS_DIR=/io/.corpus/fontisan python3 -m pytest . -q -p no:cacheprovider
+          '

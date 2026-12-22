@@ -66,17 +66,20 @@ def update_engine_pin(rev):
     )
 
 
-def stage(binary, rev):
+def stage(binary, rev, verify_load=True):
     binary = binary.resolve()
     if binary.name not in LIBRARIES:
         raise ValueError(f"unexpected library name: {binary.name}")
-    library = ctypes.CDLL(str(binary))
-    exported_rev = library.fontisan_cdylib_engine_rev
-    exported_rev.argtypes = []
-    exported_rev.restype = ctypes.c_char_p
-    actual = exported_rev()
-    if actual != rev.encode("ascii"):
-        raise ValueError(f"binary exports engine rev {actual!r}; Cargo.toml pins {rev}")
+    if verify_load:
+        library = ctypes.CDLL(str(binary))
+        exported_rev = library.fontisan_cdylib_engine_rev
+        exported_rev.argtypes = []
+        exported_rev.restype = ctypes.c_char_p
+        actual = exported_rev()
+        if actual != rev.encode("ascii"):
+            raise ValueError(f"binary exports engine rev {actual!r}; Cargo.toml pins {rev}")
+    elif rev.encode("ascii") not in binary.read_bytes():
+        raise ValueError(f"binary does not embed engine rev {rev}; Cargo.toml pins {rev}")
     dest = ROOT / "src/fontisan/lib"
     dest.mkdir(parents=True, exist_ok=True)
     # Validate everything before replacing any previously staged library.
@@ -95,6 +98,7 @@ def main():
     parser.add_argument("binary", nargs="?", type=Path, help="built cdylib to verify and stage")
     parser.add_argument("--fontisan-source", required=True, type=Path, help="checkout at FONTISAN_REV")
     parser.add_argument("--update-engine-rev", action="store_true", help="regenerate ENGINE_REV and _engine.py from Cargo.toml")
+    parser.add_argument("--skip-load-check", action="store_true", help="verify the rev embedded in the binary instead of loading it (cross-built cdylibs cannot be ctypes-loaded on the build host)")
     args = parser.parse_args()
     if args.binary is None and not args.update_engine_rev:
         parser.error("binary is required unless --update-engine-rev is used")
@@ -105,7 +109,7 @@ def main():
             print(f"generated engine pins @ {rev}")
         check_engine_pin(rev)
         if args.binary is not None:
-            stage(args.binary, rev)
+            stage(args.binary, rev, verify_load=not args.skip_load_check)
     except (OSError, ValueError, AttributeError, subprocess.CalledProcessError) as exc:
         sys.exit(f"refusing to stage: {exc}")
 

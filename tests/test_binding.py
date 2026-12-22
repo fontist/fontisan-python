@@ -26,8 +26,8 @@ def test_result_struct_is_72_bytes_with_error_kind_after_payload_len():
     assert ctypes.sizeof(_ffi._Request) == 40
 
 
-def test_abi_version_is_one():
-    assert fontisan.abi_version() == 1
+def test_abi_version_is_three():
+    assert fontisan.abi_version() == 3
 
 
 def test_engine_rev_pin_matches_repo_file_and_loaded_cdylib():
@@ -38,7 +38,7 @@ def test_engine_rev_pin_matches_repo_file_and_loaded_cdylib():
 @pytest.fixture
 def revision_cdylib(tmp_path):
     """Build real ABI stubs so revision failures exercise dlopen and symbols."""
-    def build(rev, abi=1):
+    def build(rev, abi=3):
         source = tmp_path / "revision.rs"
         exports = f"""
 #[no_mangle]

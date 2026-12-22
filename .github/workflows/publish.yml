@@ -1,0 +1,95 @@
+name: Publish to PyPI
+
+# Trusted publishing (OIDC): requires the owner-side pending-publisher
+# registration on pypi.org. The distribution name is the one in
+# `pyproject.toml` (provisional until fontist/fontisan#166 decides it) —
+# owner `fontist`, repository `fontisan-python`, workflow `publish.yml`
+# (environment `pypi`). No API token.
+#
+# Wheels only: every platform wheel vendors the fontisan C-ABI cdylib, so
+# installing needs no Rust toolchain and no fontisan checkout. The audit job
+# is the honesty leg: it installs the PUBLISHED release from PyPI (not the
+# local tree) on each native platform and replays the corpus parity suite
+# through it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (x.y.Z; stamped into the wheels, matching the release)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  wheels:
+    uses: ./.github/workflows/wheels.yml
+    with:
+      version: ${{ inputs.version }}
+    permissions:
+      contents: read
+
+  publish:
+    needs: wheels
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheels-*
+          path: dist
+          merge-multiple: true
+      - name: List the distributions going to PyPI
+        run: ls -l dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+
+  audit:
+    needs: publish
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15, windows-2022]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the PUBLISHED release from PyPI
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          for attempt in $(seq 1 12); do
+            python -m pip install --upgrade --no-cache-dir "fontisan-python==${VERSION}" pytest && break
+            echo "attempt $attempt: not visible yet; retrying"
+            sleep 15
+          done
+      - name: The installed version is this release's version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python - <<'PY'
+          import importlib.metadata as m
+          import os
+          want = os.environ["VERSION"]
+          got = m.version("fontisan-python")
+          assert got == want, f"PyPI served {got}, this release is {want}"
+          import fontisan
+          print("audited fontisan-python", got, fontisan.engine_rev())
+          PY
+      - name: Fetch the shared corpus
+        run: python3 scripts/corpus_fetch.py
+      - name: Replay the suite through the published wheel
+        run: |
+          cd tests
+          FONTISAN_REQUIRE_CORPUS=1 FONTISAN_CORPUS_DIR="$GITHUB_WORKSPACE/.corpus/fontisan" \
+            python -m pytest . -q -p no:cacheprovider
